@@ -19,24 +19,60 @@ app.use(bodyParser.json({
 
 var pull_lock = [];
 
-// Require HTTP authentication by default unless explicitly disabled
-var httpUsername = config.get("http.username");
-var httpPassword = config.get("http.password");
-var allowUnauthenticated = config.get("http.allow_unauthenticated");
+// Require HTTP authentication by default unless explicitly disabled.
+// Enforcement is a per-request middleware reading the current `config`
+// (which `configure()` may replace, e.g. in tests) rather than exiting at
+// require time; `start()` validates the configuration and exits before
+// serving traffic when it is missing or incomplete.
+var cachedAuthUsername;
+var cachedAuthPassword;
+var cachedAuthMiddleware;
 
-if (httpUsername !== undefined || httpPassword !== undefined) {
-    if (!httpUsername || !httpPassword) {
-        console.error("Both http.username and http.password must be non-empty when configuring HTTP authentication.");
-        process.exit(1);
+function httpAuthMiddleware(req, res, next) {
+    var httpUsername = config.get("http.username");
+    var httpPassword = config.get("http.password");
+    var allowUnauthenticated = config.get("http.allow_unauthenticated");
+
+    if (!httpUsername && !httpPassword && allowUnauthenticated) {
+        return next();
     }
-    var authUsers = {
-        users: {}
-    };
-    authUsers.users[httpUsername] = httpPassword;
-    app.use(basicAuth(authUsers));
-} else if (allowUnauthenticated) {
-    console.warn("WARNING: HTTP authentication is explicitly disabled (http.allow_unauthenticated: true). Do not expose this service to untrusted networks.");
-} else {
+    if (!httpUsername || !httpPassword) {
+        if (!httpUsername && !httpPassword) {
+            console.error("HTTP authentication is required by default. Set http.username and http.password in configuration.yaml, or explicitly set http.allow_unauthenticated: true to disable authentication.");
+            return res.status(401).set("WWW-Authenticate", 'Basic realm="ha-dockermon"').send("Unauthorized");
+        }
+        console.error("Both http.username and http.password must be non-empty when configuring HTTP authentication.");
+        return res.status(500).send("HTTP authentication is misconfigured");
+    }
+    if (!cachedAuthMiddleware || cachedAuthUsername !== httpUsername || cachedAuthPassword !== httpPassword) {
+        var authUsers = {
+            users: {}
+        };
+        authUsers.users[httpUsername] = httpPassword;
+        cachedAuthMiddleware = basicAuth(authUsers);
+        cachedAuthUsername = httpUsername;
+        cachedAuthPassword = httpPassword;
+    }
+    return cachedAuthMiddleware(req, res, next);
+}
+app.use(httpAuthMiddleware);
+
+function validateHttpAuthConfig() {
+    var httpUsername = config.get("http.username");
+    var httpPassword = config.get("http.password");
+    var allowUnauthenticated = config.get("http.allow_unauthenticated");
+
+    if (httpUsername !== undefined || httpPassword !== undefined) {
+        if (!httpUsername || !httpPassword) {
+            console.error("Both http.username and http.password must be non-empty when configuring HTTP authentication.");
+            process.exit(1);
+        }
+        return;
+    }
+    if (allowUnauthenticated) {
+        console.warn("WARNING: HTTP authentication is explicitly disabled (http.allow_unauthenticated: true). Do not expose this service to untrusted networks.");
+        return;
+    }
     console.error("HTTP authentication is required by default. Set http.username and http.password in configuration.yaml, or explicitly set http.allow_unauthenticated: true to disable authentication.");
     process.exit(1);
 }
@@ -562,6 +598,8 @@ function configure(dependencies)
 
 function start()
 {
+    validateHttpAuthConfig();
+
     switch (config.get("docker_connection.type")) {
         case "http":
             docker = new Docker({ host: config.get("docker_connection.host"), port: config.get("docker_connection.port") });

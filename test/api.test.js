@@ -4,9 +4,18 @@ const http = require('node:http');
 const { EventEmitter } = require('node:events');
 const { app, configure } = require('../index');
 
+const configValues = {
+    debug: false,
+    'http.username': undefined,
+    'http.password': undefined,
+    // Tests opt out of auth explicitly, mirroring http.allow_unauthenticated;
+    // the dedicated auth test below sets credentials instead.
+    'http.allow_unauthenticated': true,
+    'exec.enabled': false
+};
 const config = {
     get(key) {
-        return ({ debug: false, 'http.username': undefined })[key];
+        return configValues[key];
     }
 };
 
@@ -132,4 +141,53 @@ test('POST /pull without a callback URL returns 400', async () => {
         body: JSON.stringify({})
     });
     assert.equal(response.status, 400);
+});
+
+test('HTTP authentication is required when credentials are configured', async () => {
+    configValues['http.username'] = 'admin';
+    configValues['http.password'] = 'secret';
+    configValues['http.allow_unauthenticated'] = false;
+    try {
+        const unauthenticated = await fetch(`${baseUrl}/container/sample`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ state: 'start' })
+        });
+        assert.equal(unauthenticated.status, 401);
+
+        const wrongPassword = await fetch(`${baseUrl}/container/sample`, {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                authorization: `Basic ${Buffer.from('admin:wrong').toString('base64')}`
+            },
+            body: JSON.stringify({ state: 'start' })
+        });
+        assert.equal(wrongPassword.status, 401);
+
+        const authenticated = await fetch(`${baseUrl}/container/sample`, {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                authorization: `Basic ${Buffer.from('admin:secret').toString('base64')}`
+            },
+            body: JSON.stringify({ state: 'start' })
+        });
+        assert.equal(authenticated.status, 200);
+        assert.deepEqual(await authenticated.json(), { state: 'running' });
+    } finally {
+        configValues['http.username'] = undefined;
+        configValues['http.password'] = undefined;
+        configValues['http.allow_unauthenticated'] = true;
+    }
+});
+
+test('POST /container/:id/exec is forbidden while exec is disabled', async () => {
+    const response = await fetch(`${baseUrl}/container/sample/exec`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ command: 'echo hi' })
+    });
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).status, false);
 });

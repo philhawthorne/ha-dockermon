@@ -12,6 +12,9 @@ const containerName = `hadockermon-test-${process.pid}`;
 const configValues = {
     debug: false,
     'http.username': undefined,
+    'http.password': undefined,
+    'http.allow_unauthenticated': true,
+    'exec.enabled': false,
     'mqtt.base_topic': baseTopic,
     'mqtt.whitelist_containers': [containerName],
     'mqtt.hass_discovery.enabled': false,
