@@ -9,22 +9,39 @@ var config = convict({
       default: false
   },
   http: {
+      host: {
+          doc: 'The HTTP host/interface to bind to',
+          format: String,
+          default: process.env.HTTP_HOST || '127.0.0.1'
+      },
       port: {
           doc: 'The HTTP Port to listen on',
           format: 'port_or_windows_named_pipe',
           default: '8126'
       },
       username: {
-          doc: 'Optional. The HTTP Username for authentication',
+          doc: 'The HTTP Username for authentication (required unless http.allow_unauthenticated is true)',
           format: String,
           default: undefined
       }, 
       password: {
-        doc: 'Optional. The HTTP Password for authentication',
+        doc: 'The HTTP Password for authentication (required unless http.allow_unauthenticated is true)',
         format: String,
         default: undefined,
         sensitive: true
-    }
+      },
+      allow_unauthenticated: {
+        doc: 'Set to true to explicitly disable HTTP authentication (not recommended)',
+        format: 'Boolean',
+        default: false
+      }
+  },
+  exec: {
+      enabled: {
+          doc: 'Set to true to enable the POST /container/:containerId/exec endpoint',
+          format: 'Boolean',
+          default: false
+      }
   },
   docker_connection: {
     type: {

@@ -1,6 +1,14 @@
 debug: false
 http:
+  host: 127.0.0.1
   port: 8126
+  username: admin
+  password: changeme
+  # Set to true only if you explicitly want to disable HTTP authentication (not recommended)
+  # allow_unauthenticated: false
+exec:
+  # Command execution inside containers is disabled by default
+  enabled: false
 docker_connection:
   type: socket
   path: /var/run/docker.sock

@@ -19,13 +19,26 @@ app.use(bodyParser.json({
 
 var pull_lock = [];
 
-//If we have set a username and password, require it
-if (config.get("http.username")) {
+// Require HTTP authentication by default unless explicitly disabled
+var httpUsername = config.get("http.username");
+var httpPassword = config.get("http.password");
+var allowUnauthenticated = config.get("http.allow_unauthenticated");
+
+if (httpUsername !== undefined || httpPassword !== undefined) {
+    if (!httpUsername || !httpPassword) {
+        console.error("Both http.username and http.password must be non-empty when configuring HTTP authentication.");
+        process.exit(1);
+    }
     var authUsers = {
         users: {}
-    }
-    authUsers.users[config.get("http.username")] = config.get("http.password");
+    };
+    authUsers.users[httpUsername] = httpPassword;
     app.use(basicAuth(authUsers));
+} else if (allowUnauthenticated) {
+    console.warn("WARNING: HTTP authentication is explicitly disabled (http.allow_unauthenticated: true). Do not expose this service to untrusted networks.");
+} else {
+    console.error("HTTP authentication is required by default. Set http.username and http.password in configuration.yaml, or explicitly set http.allow_unauthenticated: true to disable authentication.");
+    process.exit(1);
 }
 
 //Set the container route
@@ -376,6 +389,14 @@ app.get('/container/:containerId/stop', function (req, res) {
 });
 
 app.post('/container/:containerId/exec', function(req, res) {
+    if (!config.get("exec.enabled")) {
+        res.status(403).send({
+            status: false,
+            error: "Command execution is disabled. Set exec.enabled to true in configuration.yaml to enable it."
+        });
+        return;
+    }
+
     var containerId = req.params.containerId;
     console.log("Exec " + containerId);
 
@@ -525,8 +546,10 @@ function removePullLock(repoTag)
 
 function startServer(docker)
 {
-    var server = app.listen(config.get("http.port"), function () {
-        console.log("HA-Dockermon server listening on port " + server.address().port);
+    var host = config.get("http.host");
+    var port = config.get("http.port");
+    var server = app.listen(port, host, function () {
+        console.log("HA-Dockermon server listening on " + server.address().address + ":" + server.address().port);
     });
 }
 

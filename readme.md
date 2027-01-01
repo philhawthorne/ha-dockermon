@@ -27,9 +27,12 @@ You can change some configuration options for this service by editing config/con
 | Option                        | Description                                                                                                                                            | Default Value        |
 |-------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------|
 | debug                         | If set to true, will output some helpful debug messages to the console.                                                                                | false                |
+| http.host                  | The HTTP host/interface the service binds to (`0.0.0.0` inside Docker via `HTTP_HOST` so port mapping works).    | 127.0.0.1            |
 | http.port                     | The HTTP port the service listens on. Must be a valid HTTP port or windows socket.                                                                     | 8126                 |
-| http.username                 | If set all calls to this service must use HTTP basic authentication with this username. **If set, must not be an empty value.**                        | None                 |
-| http.password                 | If set all calls to this service must use HTTP basic authentication with this password. **If set, must not be an empty value.**                        | None                 |
+| http.username              | **Required by default.** HTTP basic authentication username. **Must not be empty.**                              | None                 |
+| http.password              | **Required by default.** HTTP basic authentication password. **Must not be empty.**                              | None                 |
+| http.allow_unauthenticated | Set to `true` to explicitly disable HTTP authentication. **Not recommended** unless restricted to a trusted host/network. | false        |
+| exec.enabled               | Set to `true` to enable the `POST /container/{container name}/exec` endpoint. Disabled by default for security.  | false                |
 | docker_connection.type        | How the service connects to docker. Valid options are socket or http                                                                                   | socket               |
 | docker_connection.path        | The path to the Docker socket. Useful when running this service on the host directly (not in a Docker container)                                       | /var/run/docker.sock |
 | docker_connection.host        | The host IP/Domain of the host Docker to connect to. Only used when `docker_connection.type` is set to `http`. **If set, must not be an empty value.** | None                 |
@@ -44,6 +47,10 @@ You can change some configuration options for this service by editing config/con
 | mqtt.whitelist_containers            | If set, only container names in this list will be published via MQTT discovery                                                                                  |                    |
 | mqtt.hass_discovery.enabled   | Whether HA-Dockermon should send Home Assistant Discovery entities                                                                                     | true                 |
 | mqtt.hass_discovery.base_topic | The base topic Home Assistant listens for new devices                                                                                                  | homeassistant        |
+
+
+
+> **Security note:** Because HA Dockermon has access to the Docker daemon, HTTP authentication is required by default and command execution (`/exec`) is disabled by default. Avoid exposing port `8126` on untrusted networks or publishing it on all interfaces (`0.0.0.0`) without authentication.
 
 ### Connecting to Docker
 
@@ -73,7 +80,7 @@ docker run -d \
 --name=ha-dockermon --restart=always \
 -v /var/run/docker.sock:/var/run/docker.sock \
 -v /path/to/config:/config \
--p 8126:8126 \
+-p 127.0.0.1:8126:8126 \
 philhawthorne/ha-dockermon
 ```
 </details>
@@ -91,7 +98,7 @@ If you prefer to use Docker Compose, here is a sample entry you can add to your 
       - /var/run/docker.sock:/var/run/docker.sock
       - /path/to/config:/config
     ports:
-      - 8126:8126
+      - 127.0.0.1:8126:8126
 ```
 </details>
 
@@ -114,7 +121,7 @@ docker run -d \
 --name=ha-dockermon --restart=always \
 -v /var/run/docker.sock:/var/run/docker.sock \
 -v /path/to/config:/config \
--p 8126:8126 \
+-p 127.0.0.1:8126:8126 \
 philhawthorne/ha-dockermon:arm
 ```
 
@@ -167,7 +174,7 @@ Useful in a Home Assistant script to restart containers (including Home Assistan
 
 ### POST /container/{container name}/exec
 
-Allows you to execute commands inside a running container. When making a call to this endpoint you must send the correct `Content-Type` headers and JSON as the body. An example request with cURL is below.
+Allows you to execute commands inside a running container. **Disabled by default** — set `exec.enabled: true` in `configuration.yaml` to enable this endpoint. When making a call to this endpoint you must send the correct `Content-Type` headers and JSON as the body. An example request with cURL is below.
 
 You must also send a `command` variable which contains the command you would like to run in the container.
 
